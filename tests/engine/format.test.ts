@@ -4,6 +4,7 @@ import {
   formatElapsedMs,
   formatPrepMs,
   formatClockTime,
+  formatClockDateEs,
   formatConfigSummary,
 } from '../../src/engine/format';
 import { sanitizeWorkoutConfig, isValidWorkoutConfig } from '../../src/engine/validation';
@@ -33,10 +34,25 @@ describe('time formatting', () => {
     expect(formatPrepMs(0)).toBe('0');
   });
 
-  it('formats 24h and 12h clock times', () => {
+  it('formats 24h and 12h clock times including midnight and noon', () => {
+    const afternoon = new Date(2026, 11, 2, 16, 5, 9);
+    expect(formatClockTime(afternoon, true)).toEqual({ time: '16:05:09', period: null });
+    expect(formatClockTime(afternoon, false)).toEqual({ time: '04:05:09', period: 'PM' });
+
+    const midnight = new Date(2026, 11, 2, 0, 5, 9);
+    expect(formatClockTime(midnight, true)).toEqual({ time: '00:05:09', period: null });
+    expect(formatClockTime(midnight, false)).toEqual({ time: '12:05:09', period: 'AM' });
+
+    const noon = new Date(2026, 11, 2, 12, 0, 0);
+    expect(formatClockTime(noon, false)).toEqual({ time: '12:00:00', period: 'PM' });
+  });
+
+  it('formats uppercase Spanish clock date', () => {
     const d = new Date(2026, 11, 2, 16, 5, 9);
-    expect(formatClockTime(d, true)).toEqual({ time: '16:05:09', period: null });
-    expect(formatClockTime(d, false)).toEqual({ time: '04:05:09', period: 'PM' });
+    const formatted = formatClockDateEs(d);
+    expect(formatted).toBe(formatted.toUpperCase());
+    expect(formatted).toContain('2');
+    expect(formatted).toContain('DICIEMBRE');
   });
 
   it('produces concise Spanish config summaries for presets', () => {
@@ -85,6 +101,18 @@ describe('workout config validation', () => {
     expect(
       sanitizeWorkoutConfig({ mode: 'amrap', durationSeconds: 2, prepSeconds: -3 })
     ).toEqual({ mode: 'amrap', durationSeconds: 10, prepSeconds: 0 });
+
+    expect(
+      sanitizeWorkoutConfig({ mode: 'emom', intervalSeconds: Number.NaN, rounds: 500, prepSeconds: 10 })
+    ).toEqual({ mode: 'emom', intervalSeconds: 60, rounds: 99, prepSeconds: 10 });
+
+    expect(
+      sanitizeWorkoutConfig({ mode: 'forTime', timeCapSeconds: Number.NaN, prepSeconds: 10 })
+    ).toEqual({ mode: 'forTime', timeCapSeconds: 900, prepSeconds: 10 });
+
+    expect(
+      sanitizeWorkoutConfig({ mode: 'forTime', timeCapSeconds: null, prepSeconds: 10 })
+    ).toEqual({ mode: 'forTime', timeCapSeconds: null, prepSeconds: 10 });
   });
 
   it('rejects malformed objects in type guard', () => {

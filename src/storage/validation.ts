@@ -28,13 +28,19 @@ export function validatePresetList(value: unknown): WorkoutPreset[] | null {
     return null;
   }
 
+  const seenIds = new Set<string>();
   const validated: WorkoutPreset[] = [];
   for (const item of value) {
     if (!isValidPreset(item)) {
       return null;
     }
+    const trimmedId = item.id.trim();
+    if (seenIds.has(trimmedId)) {
+      return null;
+    }
+    seenIds.add(trimmedId);
     validated.push({
-      id: item.id,
+      id: trimmedId,
       name: item.name.trim(),
       config: item.config,
       createdAt: item.createdAt,

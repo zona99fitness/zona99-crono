@@ -214,7 +214,7 @@ describe('workoutEngine', () => {
     expect(getSnapshot(resetState, 25_000).displayMs).toBe(10_000);
   });
 
-  it('handles huge timestamp jumps cleanly without hanging or negative displayMs', () => {
+  it('handles huge timestamp jumps cleanly without hanging, negative displayMs, or audio cue flooding', () => {
     const config: WorkoutConfig = {
       mode: 'intervals',
       rounds: 3,
@@ -230,6 +230,72 @@ describe('workoutEngine', () => {
     expect(snap.phase).toBe('finished');
     expect(snap.displayMs).toBe(0);
     expect(snap.currentRound).toBe(3);
-    expect(jumped.cues[jumped.cues.length - 1]).toBe('finish');
+    // Must emit only the final landed cue ('finish'), not all 6 skipped cues simultaneously
+    expect(jumped.cues).toEqual(['finish']);
+  });
+
+  it('handles multi-round mid-workout jump emitting only the landed transition cue', () => {
+    const config: WorkoutConfig = {
+      mode: 'emom',
+      intervalSeconds: 10,
+      rounds: 5,
+      prepSeconds: 0,
+    };
+    const started = start(createEngineState(config), 0);
+    // Jump 25s ahead → lands halfway through round 3 (5s remaining)
+    const jumped = tick(started.state, 25_000);
+    const snap = getSnapshot(jumped.state, 25_000);
+
+    expect(snap.phase).toBe('work');
+    expect(snap.currentRound).toBe(3);
+    expect(snap.displayMs).toBe(5_000);
+    expect(jumped.cues).toEqual(['round']);
+  });
+
+  it('handles max 99-round Intervals jump without hitting phase-jump cap', () => {
+    const config: WorkoutConfig = {
+      mode: 'intervals',
+      rounds: 99,
+      workSeconds: 10,
+      restSeconds: 5,
+      prepSeconds: 3,
+    };
+    const started = start(createEngineState(config), 0);
+    const jumped = tick(started.state, 10_000_000);
+    const snap = getSnapshot(jumped.state, 10_000_000);
+
+    expect(snap.phase).toBe('finished');
+    expect(snap.currentRound).toBe(99);
+    expect(jumped.cues).toEqual(['finish']);
+  });
+
+  it('does not emit simultaneous rest and tick cues when entering a short (1-3s) rest phase', () => {
+    const config: WorkoutConfig = {
+      mode: 'intervals',
+      rounds: 2,
+      workSeconds: 10,
+      restSeconds: 2,
+      prepSeconds: 0,
+    };
+    const started = start(createEngineState(config), 0);
+    const atRestStart = tick(started.state, 10_000);
+
+    expect(getSnapshot(atRestStart.state, 10_000).phase).toBe('rest');
+    expect(atRestStart.cues).toEqual(['rest']);
+
+    // Next second (1s remaining) emits tick normally
+    const atOneSecLeft = tick(atRestStart.state, 11_000);
+    expect(atOneSecLeft.cues).toEqual(['tick']);
+  });
+
+  it('tracks For Time beyond 60 minutes accurately end-to-end', () => {
+    const config: WorkoutConfig = { mode: 'forTime', timeCapSeconds: null, prepSeconds: 0 };
+    const started = start(createEngineState(config), 0);
+    const step = tick(started.state, 3_665_000);
+    const snap = getSnapshot(step.state, 3_665_000);
+
+    expect(snap.phase).toBe('work');
+    expect(snap.displayMs).toBe(3_665_000);
+    expect(snap.progress).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { ControlBar } from './components/ControlBar';
 import { ModeConfigModal } from './components/ModeConfigModal';
@@ -38,22 +38,36 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+function isInteractiveButton(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.closest('button, a, [role="button"]') !== null;
+}
+
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [presets, setPresets] = useState<WorkoutPreset[]>(() => loadPresets());
-  const [mode, setMode] = useState<TimerMode>(() => loadSettings().lastMode);
+  const presetsRef = useRef<WorkoutPreset[]>(presets);
+  presetsRef.current = presets;
+
+  const [mode, setMode] = useState<TimerMode>(settings.lastMode);
   const [modeConfigs, setModeConfigs] = useState<ModeConfigMap>(() => ({
     amrap: { ...DEFAULT_CONFIGS.amrap },
     forTime: { ...DEFAULT_CONFIGS.forTime },
     emom: { ...DEFAULT_CONFIGS.emom },
     intervals: { ...DEFAULT_CONFIGS.intervals },
   }));
-  const [activePresetName, setActivePresetName] = useState<string | null>(null);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState(0);
 
   const [configOpen, setConfigOpen] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [focusPresetSave, setFocusPresetSave] = useState(false);
   const [soundOpen, setSoundOpen] = useState(false);
+
+  const activePresetName =
+    activePresetId !== null
+      ? (presets.find((p) => p.id === activePresetId)?.name ?? null)
+      : null;
 
   const activeWorkoutConfig: WorkoutConfig =
     mode === 'clock' ? modeConfigs.amrap : modeConfigs[mode];
@@ -62,7 +76,10 @@ export default function App() {
     soundEngine.play(cue);
   }, []);
 
-  const { snapshot, togglePlayPause, reset } = useWorkoutTimer(activeWorkoutConfig, handleCue);
+  const { snapshot, togglePlayPause, reset } = useWorkoutTimer(activeWorkoutConfig, handleCue, {
+    enabled: mode !== 'clock',
+    resetToken,
+  });
   const clockNow = useClock();
   const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } = useFullscreen();
 
@@ -98,7 +115,8 @@ export default function App() {
   const handleSelectMode = useCallback(
     (nextMode: TimerMode) => {
       setMode(nextMode);
-      setActivePresetName(null);
+      setActivePresetId(null);
+      setResetToken((n) => n + 1);
       updateSettings({ lastMode: nextMode });
     },
     [updateSettings]
@@ -110,17 +128,17 @@ export default function App() {
       ...prev,
       [clean.mode]: clean,
     }));
-    setActivePresetName(null);
+    setActivePresetId(null);
+    setResetToken((n) => n + 1);
   }, []);
 
-  const handleSavePreset = useCallback((name: string, config: WorkoutConfig) => {
+  const handleSavePreset = useCallback((name: string, config: WorkoutConfig): boolean => {
     const created = createPreset(name, config);
-    setPresets((prev) => {
-      const next = [created, ...prev];
-      savePresets(next);
-      return next;
-    });
-    setActivePresetName(created.name);
+    const next = [created, ...presetsRef.current];
+    presetsRef.current = next;
+    setPresets(next);
+    setActivePresetId(created.id);
+    return savePresets(next);
   }, []);
 
   const handleSelectPreset = useCallback(
@@ -131,33 +149,34 @@ export default function App() {
         [clean.mode]: clean,
       }));
       setMode(clean.mode);
-      setActivePresetName(preset.name);
+      setActivePresetId(preset.id);
+      setResetToken((n) => n + 1);
       updateSettings({ lastMode: clean.mode });
     },
     [updateSettings]
   );
 
-  const handleDeletePreset = useCallback((id: string) => {
-    setPresets((prev) => {
-      const deleted = prev.find((p) => p.id === id);
-      if (deleted) {
-        setActivePresetName((curr) => (curr === deleted.name ? null : curr));
-      }
-      const next = prev.filter((p) => p.id !== id);
-      savePresets(next);
-      return next;
-    });
+  const handleDeletePreset = useCallback((id: string): boolean => {
+    const next = presetsRef.current.filter((p) => p.id !== id);
+    presetsRef.current = next;
+    setPresets(next);
+    setActivePresetId((curr) => (curr === id ? null : curr));
+    return savePresets(next);
   }, []);
 
-  const handleRestoreDefaults = useCallback(() => {
+  const handleRestoreDefaults = useCallback((): boolean => {
     const cloned = DEFAULT_PRESETS.map((p) => ({ ...p, config: { ...p.config } }));
+    presetsRef.current = cloned;
     setPresets(cloned);
-    savePresets(cloned);
+    setActivePresetId((curr) => (curr && cloned.some((p) => p.id === curr) ? curr : null));
+    return savePresets(cloned);
   }, []);
 
-  const handleImportPresets = useCallback((imported: WorkoutPreset[]) => {
+  const handleImportPresets = useCallback((imported: WorkoutPreset[]): boolean => {
+    presetsRef.current = imported;
     setPresets(imported);
-    savePresets(imported);
+    setActivePresetId((curr) => (curr && imported.some((p) => p.id === curr) ? curr : null));
+    return savePresets(imported);
   }, []);
 
   // Global keyboard shortcuts (Spec §2)
@@ -176,8 +195,10 @@ export default function App() {
         return;
       }
 
+      const modalOpen = configOpen || presetsOpen;
+
       if (e.code === 'Space') {
-        if (mode !== 'clock' && !configOpen && !presetsOpen) {
+        if (mode !== 'clock' && !anyOverlayOpen && !isInteractiveButton(e.target)) {
           e.preventDefault();
           soundEngine.unlock();
           togglePlayPause();
@@ -188,18 +209,21 @@ export default function App() {
       const lower = e.key.toLowerCase();
 
       if (SHORTCUT_MODES[lower]) {
-        e.preventDefault();
-        handleSelectMode(SHORTCUT_MODES[lower]);
+        if (!modalOpen) {
+          e.preventDefault();
+          setSoundOpen(false);
+          handleSelectMode(SHORTCUT_MODES[lower]);
+        }
         return;
       }
 
-      if (lower === 'r' && mode !== 'clock' && !configOpen && !presetsOpen) {
+      if (lower === 'r' && mode !== 'clock' && !anyOverlayOpen) {
         e.preventDefault();
         reset();
-      } else if (lower === 'f') {
+      } else if (lower === 'f' && !modalOpen) {
         e.preventDefault();
         toggleFullscreen();
-      } else if (lower === 'm') {
+      } else if (lower === 'm' && !modalOpen) {
         e.preventDefault();
         updateSettings({ muted: !settings.muted });
       } else if (lower === 'p') {
@@ -222,6 +246,7 @@ export default function App() {
     mode,
     configOpen,
     presetsOpen,
+    anyOverlayOpen,
     settings.muted,
     togglePlayPause,
     reset,
@@ -313,7 +338,7 @@ export default function App() {
       <PresetsDrawer
         isOpen={presetsOpen}
         presets={presets}
-        activePresetName={activePresetName}
+        activePresetId={activePresetId}
         currentMode={mode}
         currentWorkoutConfig={activeWorkoutConfig}
         focusSaveInput={focusPresetSave}

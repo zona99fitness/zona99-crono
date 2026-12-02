@@ -20,10 +20,17 @@ export interface UseWorkoutTimerResult {
   reset: () => void;
 }
 
+export interface UseWorkoutTimerOptions {
+  enabled?: boolean;
+  resetToken?: number;
+}
+
 export function useWorkoutTimer(
   config: WorkoutConfig,
-  onCue: (cue: AudioCue) => void
+  onCue: (cue: AudioCue) => void,
+  options: UseWorkoutTimerOptions = {}
 ): UseWorkoutTimerResult {
+  const { enabled = true, resetToken = 0 } = options;
   const onCueRef = useRef(onCue);
   onCueRef.current = onCue;
 
@@ -32,14 +39,14 @@ export function useWorkoutTimer(
     getSnapshot(stateRef.current, performance.now())
   );
 
-  // Reset engine whenever the active config values change
+  // Reset engine whenever config changes, an explicit resetToken bumps, or timer is disabled (e.g. Clock mode)
   const configKey = JSON.stringify(config);
   useEffect(() => {
     const next = engineReset(config);
     stateRef.current = next;
     setSnapshot(getSnapshot(next, performance.now()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configKey]);
+  }, [configKey, resetToken, enabled]);
 
   const emitCues = useCallback((cues: AudioCue[]) => {
     for (const cue of cues) {
@@ -48,12 +55,13 @@ export function useWorkoutTimer(
   }, []);
 
   const start = useCallback(() => {
+    if (!enabled) return;
     const now = performance.now();
     const res = engineStart(stateRef.current, now);
     stateRef.current = res.state;
     emitCues(res.cues);
     setSnapshot(getSnapshot(res.state, now));
-  }, [emitCues]);
+  }, [emitCues, enabled]);
 
   const pause = useCallback(() => {
     const now = performance.now();
@@ -63,11 +71,12 @@ export function useWorkoutTimer(
   }, []);
 
   const resume = useCallback(() => {
+    if (!enabled) return;
     const now = performance.now();
     const next = engineResume(stateRef.current, now);
     stateRef.current = next;
     setSnapshot(getSnapshot(next, now));
-  }, []);
+  }, [enabled]);
 
   const reset = useCallback(() => {
     const now = performance.now();
@@ -77,6 +86,7 @@ export function useWorkoutTimer(
   }, [config]);
 
   const togglePlayPause = useCallback(() => {
+    if (!enabled) return;
     const current = stateRef.current;
     if (current.phase === 'idle' || current.phase === 'finished') {
       start();
@@ -85,9 +95,9 @@ export function useWorkoutTimer(
     } else {
       pause();
     }
-  }, [pause, resume, start]);
+  }, [enabled, pause, resume, start]);
 
-  const isRunning = snapshot.isRunning;
+  const isRunning = snapshot.isRunning && enabled;
 
   useEffect(() => {
     if (!isRunning) {

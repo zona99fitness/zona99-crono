@@ -163,5 +163,23 @@ describe('storage presets & settings', () => {
       ])
     );
     expect(badConfig.ok).toBe(false);
+
+    const duplicateIds = importPresetsJson(
+      JSON.stringify([
+        {
+          id: 'dup-id',
+          name: 'Uno',
+          config: { mode: 'amrap', durationSeconds: 600, prepSeconds: 10 },
+          createdAt: 1,
+        },
+        {
+          id: 'dup-id',
+          name: 'Dos',
+          config: { mode: 'amrap', durationSeconds: 900, prepSeconds: 10 },
+          createdAt: 2,
+        },
+      ])
+    );
+    expect(duplicateIds.ok).toBe(false);
   });
 });

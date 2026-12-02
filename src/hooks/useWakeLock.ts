@@ -30,7 +30,15 @@ export function useWakeLock(active: boolean): void {
         return;
       }
       try {
-        sentinel = await nav.wakeLock!.request('screen');
+        const acquired = await nav.wakeLock!.request('screen');
+        if (cancelled) {
+          void acquired.release().catch(() => {});
+          return;
+        }
+        if (sentinel && sentinel !== acquired && !sentinel.released) {
+          void sentinel.release().catch(() => {});
+        }
+        sentinel = acquired;
       } catch {
         // Silently degrade if permission or platform denies wake lock
       }

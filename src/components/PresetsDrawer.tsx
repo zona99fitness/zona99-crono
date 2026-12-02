@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Download,
@@ -16,16 +16,16 @@ import { exportPresetsJson, importPresetsJson } from '../storage/storage';
 interface PresetsDrawerProps {
   isOpen: boolean;
   presets: WorkoutPreset[];
-  activePresetName: string | null;
+  activePresetId: string | null;
   currentMode: TimerMode;
   currentWorkoutConfig: WorkoutConfig;
   focusSaveInput?: boolean;
   onClose: () => void;
   onSelectPreset: (preset: WorkoutPreset) => void;
-  onSaveCurrentAsPreset: (name: string) => void;
-  onDeletePreset: (id: string) => void;
-  onRestoreDefaults: () => void;
-  onImportPresets: (presets: WorkoutPreset[]) => void;
+  onSaveCurrentAsPreset: (name: string) => boolean;
+  onDeletePreset: (id: string) => boolean;
+  onRestoreDefaults: () => boolean;
+  onImportPresets: (presets: WorkoutPreset[]) => boolean;
 }
 
 const MODE_BADGE: Record<WorkoutConfig['mode'], string> = {
@@ -35,10 +35,13 @@ const MODE_BADGE: Record<WorkoutConfig['mode'], string> = {
   intervals: 'INTERVALOS',
 };
 
+const STORAGE_WARNING =
+  'Cambio aplicado solo en esta sesión: el navegador bloqueó el almacenamiento local.';
+
 export function PresetsDrawer({
   isOpen,
   presets,
-  activePresetName,
+  activePresetId,
   currentMode,
   currentWorkoutConfig,
   focusSaveInput = false,
@@ -53,6 +56,13 @@ export function PresetsDrawer({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setNewName('');
+      setFeedback(null);
+    }
+  }, [isOpen]);
+
   if (!isOpen) {
     return null;
   }
@@ -63,9 +73,13 @@ export function PresetsDrawer({
       setFeedback({ type: 'error', message: 'Escribe un nombre para el preset.' });
       return;
     }
-    onSaveCurrentAsPreset(trimmed);
+    const persisted = onSaveCurrentAsPreset(trimmed);
     setNewName('');
-    setFeedback({ type: 'ok', message: `Preset "${trimmed}" guardado.` });
+    setFeedback(
+      persisted
+        ? { type: 'ok', message: `Preset "${trimmed}" guardado.` }
+        : { type: 'error', message: STORAGE_WARNING }
+    );
   };
 
   const handleExport = () => {
@@ -88,14 +102,34 @@ export function PresetsDrawer({
         setFeedback({ type: 'error', message: result.error });
         return;
       }
-      onImportPresets(result.presets);
-      setFeedback({
-        type: 'ok',
-        message: `${result.presets.length} presets importados correctamente.`,
-      });
+      const persisted = onImportPresets(result.presets);
+      setFeedback(
+        persisted
+          ? {
+              type: 'ok',
+              message: `${result.presets.length} presets importados correctamente.`,
+            }
+          : { type: 'error', message: STORAGE_WARNING }
+      );
     } catch {
       setFeedback({ type: 'error', message: 'No se pudo leer el archivo seleccionado.' });
     }
+  };
+
+  const handleDelete = (id: string) => {
+    const persisted = onDeletePreset(id);
+    if (!persisted) {
+      setFeedback({ type: 'error', message: STORAGE_WARNING });
+    }
+  };
+
+  const handleRestore = () => {
+    const persisted = onRestoreDefaults();
+    setFeedback(
+      persisted
+        ? { type: 'ok', message: 'Presets de ejemplo restaurados.' }
+        : { type: 'error', message: STORAGE_WARNING }
+    );
   };
 
   return (
@@ -166,6 +200,7 @@ export function PresetsDrawer({
         {/* Feedback banner */}
         {feedback && (
           <div
+            role={feedback.type === 'error' ? 'alert' : 'status'}
             className={`mx-6 mt-4 rounded-lg border px-3.5 py-2.5 text-xs font-semibold ${
               feedback.type === 'ok'
                 ? 'border-brand/40 bg-brand/10 text-brand'
@@ -183,10 +218,7 @@ export function PresetsDrawer({
               <p className="text-sm font-semibold text-white/70">No tienes presets guardados</p>
               <button
                 type="button"
-                onClick={() => {
-                  onRestoreDefaults();
-                  setFeedback({ type: 'ok', message: 'Presets de ejemplo restaurados.' });
-                }}
+                onClick={handleRestore}
                 className="mt-4 flex items-center gap-2 rounded-lg border border-brand/50 bg-brand/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-brand hover:bg-brand hover:text-black cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -196,7 +228,7 @@ export function PresetsDrawer({
           ) : (
             <ul className="flex flex-col gap-2.5">
               {presets.map((preset) => {
-                const isActive = activePresetName === preset.name;
+                const isActive = activePresetId === preset.id;
                 return (
                   <li
                     key={preset.id}
@@ -243,7 +275,7 @@ export function PresetsDrawer({
 
                       <button
                         type="button"
-                        onClick={() => onDeletePreset(preset.id)}
+                        onClick={() => handleDelete(preset.id)}
                         aria-label={`Eliminar preset ${preset.name}`}
                         title="Eliminar preset"
                         className="flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-white/40 transition-colors hover:border-rest/40 hover:bg-rest/15 hover:text-rest cursor-pointer"
@@ -296,10 +328,7 @@ export function PresetsDrawer({
 
           <button
             type="button"
-            onClick={() => {
-              onRestoreDefaults();
-              setFeedback({ type: 'ok', message: 'Presets de ejemplo restaurados.' });
-            }}
+            onClick={handleRestore}
             className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-white/50 hover:text-white cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />

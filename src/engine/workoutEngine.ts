@@ -340,6 +340,7 @@ export function tick(state: EngineState, nowMs: number): EngineStepResult {
 
   let current = state;
   const cues: AudioCue[] = [];
+  let lastTransitionCue: AudioCue | null = null;
 
   // Advance across as many completed finite phases as needed (handles background tab jumps cleanly)
   const MAX_PHASE_JUMPS = 500;
@@ -358,14 +359,20 @@ export function tick(state: EngineState, nowMs: number): EngineStepResult {
     const phaseEndMs = current.phaseStartedAtMs + current.accumulatedPauseMs + durationMs;
     const advanced = advancePhase(current, phaseEndMs);
     current = advanced.state;
-    cues.push(advanced.cue);
+    lastTransitionCue = advanced.cue;
     jumps++;
+  }
+
+  if (lastTransitionCue !== null) {
+    // Emit only the final landed transition cue so large tab-sleep jumps never flood audio
+    cues.push(lastTransitionCue);
   }
 
   if (current.phase !== 'finished') {
     const warn = maybeEmitWarningCue(current, nowMs);
     current = warn.state;
-    if (warn.cue) {
+    // Never overlap a 'tick' cue on the exact same frame as a transition cue (e.g. entering 1-3s rest)
+    if (warn.cue && lastTransitionCue === null) {
       cues.push(warn.cue);
     }
   }

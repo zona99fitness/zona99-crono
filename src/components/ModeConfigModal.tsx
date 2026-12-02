@@ -14,7 +14,7 @@ interface ModeConfigModalProps {
   onClose: () => void;
   onApplyClockSettings: (clock24h: boolean, showDate: boolean) => void;
   onApplyWorkoutConfig: (config: WorkoutConfig) => void;
-  onSaveAsPreset: (name: string, config: WorkoutConfig) => void;
+  onSaveAsPreset: (name: string, config: WorkoutConfig) => boolean;
 }
 
 const PREP_QUICK_OPTIONS = [0, 3, 5, 10];
@@ -74,15 +74,22 @@ export function ModeConfigModal({
       return;
     }
     const clean = sanitizeWorkoutConfig(draftConfig);
-    onSaveAsPreset(trimmed, clean);
     onApplyWorkoutConfig(clean);
+    const persisted = onSaveAsPreset(trimmed, clean);
+    if (!persisted) {
+      setPresetError(
+        'Guardado solo en esta sesión: el navegador bloqueó el almacenamiento local.'
+      );
+      return;
+    }
     onClose();
   };
 
+  const sanitizedDraft = sanitizeWorkoutConfig(draftConfig);
   const intervalsTotalSeconds =
-    draftConfig.mode === 'intervals'
-      ? draftConfig.rounds * draftConfig.workSeconds +
-        Math.max(0, draftConfig.rounds - 1) * draftConfig.restSeconds
+    sanitizedDraft.mode === 'intervals'
+      ? sanitizedDraft.rounds * sanitizedDraft.workSeconds +
+        Math.max(0, sanitizedDraft.rounds - 1) * sanitizedDraft.restSeconds
       : null;
 
   const updateRounds = (delta: number, current: number, min: number, max: number) =>
@@ -275,6 +282,17 @@ export function ModeConfigModal({
                         rounds: Number.isNaN(val) ? 1 : val,
                       });
                     }}
+                    onBlur={() =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        rounds: updateRounds(
+                          0,
+                          draftConfig.rounds,
+                          CONFIG_LIMITS.emomRounds.min,
+                          CONFIG_LIMITS.emomRounds.max
+                        ),
+                      })
+                    }
                     aria-label="Número de rondas EMOM"
                     className="h-11 flex-1 rounded-lg border border-border-subtle bg-black text-center font-display text-3xl font-bold text-white tabular-nums outline-none"
                   />
@@ -336,6 +354,17 @@ export function ModeConfigModal({
                         rounds: Number.isNaN(val) ? 1 : val,
                       });
                     }}
+                    onBlur={() =>
+                      setDraftConfig({
+                        ...draftConfig,
+                        rounds: updateRounds(
+                          0,
+                          draftConfig.rounds,
+                          CONFIG_LIMITS.intervalsRounds.min,
+                          CONFIG_LIMITS.intervalsRounds.max
+                        ),
+                      })
+                    }
                     aria-label="Número de rondas Intervalos"
                     className="h-11 flex-1 rounded-lg border border-border-subtle bg-black text-center font-display text-3xl font-bold text-white tabular-nums outline-none"
                   />
