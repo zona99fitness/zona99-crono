@@ -52,19 +52,19 @@ export function TopBar({
   onToggleFullscreen,
 }: TopBarProps) {
   return (
-    <header className="relative z-20 flex w-full shrink-0 items-center justify-between gap-4 px-6 pt-5 pb-2 md:px-10 md:pt-7">
+    <header className="relative z-20 grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 pt-5 pb-2 md:px-10 md:pt-7">
       {/* Left: ZONA99 Logo */}
-      <div className="flex items-center">
+      <div className="flex items-center justify-self-start">
         <img
           src="/logos/zona99-horizontal-dark.jpg"
           alt="ZONA99 Actitud al 100%"
-          className="h-12 w-auto select-none object-contain sm:h-14 md:h-16"
+          className="h-14 w-auto select-none object-contain sm:h-16 md:h-20"
           draggable={false}
         />
       </div>
 
       {/* Center: Mode & Round indicator (always visible on TV) */}
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center justify-self-center gap-3">
         <div className="flex items-center gap-2.5 rounded-full border border-border-subtle bg-surface/90 px-4 py-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-brand shadow-[0_0_10px_#00FF00]" />
           <span className="font-display text-xl font-bold uppercase tracking-widest text-white md:text-2xl">
@@ -89,7 +89,7 @@ export function TopBar({
 
       {/* Right: Utility Controls (fade out on TV idle) */}
       <div
-        className={`flex items-center gap-2 transition-opacity duration-300 ${
+        className={`flex items-center justify-self-end gap-2 transition-opacity duration-300 ${
           controlsHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
       >
