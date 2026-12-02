@@ -56,7 +56,7 @@ export function TopBar({
       {/* Left: ZONA99 Logo */}
       <div className="flex items-center justify-self-start">
         <img
-          src="/logos/zona99-horizontal-dark.jpg"
+          src={`${import.meta.env.BASE_URL}logos/zona99-horizontal-dark.jpg`}
           alt="ZONA99 Actitud al 100%"
           className="h-14 w-auto select-none object-contain sm:h-16 md:h-20"
           draggable={false}
