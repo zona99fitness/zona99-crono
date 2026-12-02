@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #00FF00;
+  --color-surface: #0D0D0F;
+  --color-border-subtle: #1F2421;
+  --color-warn: #FFB800;
+  --color-rest: #FF3B30;
+  --font-display: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: #000000;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    overflow: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
